@@ -63,29 +63,63 @@ newgrp docker
 git --version && docker --version && docker compose version
 ```
 
-### 3. Установка Minikube
+### 3. Установка и запуск Minikube и kubectl
 
-Устанавливаем однонодовый кластер `Minikube` поверх Docker и проверяем его запуск.
+Устанавливаем `kubectl` и `Minikube`, заранее настраиваем сеть/DNS (чтобы избежать ошибок скачивания образов по IPv6 и сбоев внутреннего DNS `192.168.49.1:53`) и запускаем однонодовый кластер.
 
-```bash
-curl -LO https://storage.googleapis.com/minikube/releases/latest/minikube-linux-amd64
-sudo install minikube-linux-amd64 /usr/local/bin/minikube
-rm minikube-linux-amd64
-minikube start --driver=docker
-```
+1. **Установить `kubectl` (если ещё не установлен):**
 
-Если `kubectl` ещё не установлен, поставьте его:
+   ```bash
+   sudo snap install kubectl --classic
+   kubectl version --client
+   ```
 
-```bash
-sudo snap install kubectl --classic
-```
+2. **Проверить доступность реестра образов с ВМ:**
 
-Проверка:
+   ```bash
+   curl -4 -I --max-time 10 https://registry.k8s.io/v2/
+   ```
 
-```bash
-minikube status
-kubectl get nodes -o wide
-```
+   *(Если команда не отвечает, проверьте выход в интернет и DNS в `/etc/resolv.conf` — без доступа к реестру `minikube start` не сможет скачать системные образы.)*
+
+3. **Установить `Minikube`:**
+
+   ```bash
+   curl -LO https://github.com/kubernetes/minikube/releases/latest/download/minikube-linux-amd64
+   sudo install minikube-linux-amd64 /usr/local/bin/minikube
+   rm minikube-linux-amd64
+   ```
+
+4. **Очистить предыдущие неудачные попытки (если были):**
+
+   ```bash
+   minikube delete --purge
+   ```
+
+5. **Запустить Minikube с явным DNS, стабильной версией Kubernetes и без проблемного swap-предупреждения:**
+
+   ```bash
+   minikube start \
+     --driver=docker \
+     --kubernetes-version=v1.35.0 \
+     --image-repository=registry.k8s.io \
+     --extra-config=kubelet.fail-swap-on=false \
+     --docker-opt="dns=8.8.8.8" \
+     --docker-opt="dns=1.1.1.1"
+   ```
+
+   *(Если в вашей сети `8.8.8.8` / `1.1.1.1` недоступны, замените их на рабочий DNS вашей инфраструктуры.)*
+
+6. **Обновить контекст `kubectl` и проверить кластер:**
+
+   ```bash
+   minikube update-context
+   minikube status
+   kubectl get nodes -o wide
+   kubectl get pods -A
+   ```
+
+**Критерий готовности:** В `minikube status` строки `host`, `kubelet`, `apiserver` в состоянии `Running`, а `kubectl get nodes -o wide` показывает узел `minikube` со статусом `Ready`.
 
 ### 4. Установка Harbor
 
@@ -127,7 +161,7 @@ curl -I http://localhost:8081
 
 Стягиваем инфраструктурный репозиторий в рабочую папку пользователя `builder`.
 
-1. **Замените `<URL_INFRA_REPO>`** на реальную ссылку вашего репозитория на GitHub (например, `https://github.com/<org>/infra-repo.git`).
+1. **Замените `<URL_INFRA_REPO>`** на реальную ссылку вашего репозитория на GitHub (например, `https://github.com/ShemetovDanila/DevOpsPro_admin.git`).
 2. Выполните команды:
 
    ```bash
