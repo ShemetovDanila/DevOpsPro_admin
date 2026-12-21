@@ -63,6 +63,20 @@ services:
     networks:
       - infra_net
 
+  gitlab-runner:
+    image: gitlab/gitlab-runner:latest
+    container_name: minimarket-gitlab-runner
+    restart: unless-stopped
+    depends_on:
+      - gitlab
+    volumes:
+      - gitlab_runner_config:/etc/gitlab-runner
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /home/builder/.kube:/root/.kube:ro
+      - /home/builder/.minikube:/root/.minikube:ro
+    networks:
+      - infra_net
+
 volumes:
   gitlab_config:
   gitlab_logs:
@@ -70,6 +84,7 @@ volumes:
   docmost_data:
   docmost_db_data:
   docmost_redis_data:
+  gitlab_runner_config:
 
 networks:
   infra_net:

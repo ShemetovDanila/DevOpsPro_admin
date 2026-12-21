@@ -425,3 +425,43 @@ docker ps --format '{{.Names}}\t{{.Status}}' | sort
 Файл должен называться ровно `.env` (не `env`, не `.env.txt`) и лежать
 в той же директории, откуда выполняется `docker compose up -d`.
 Проверить подстановку: `docker compose config | grep GITLAB`.
+
+### 7. Регистрация GitLab Runner и настройка CI/CD
+
+Контейнер `minimarket-gitlab-runner` уже запущен на шаге **6.2** и подключён к сети `infra_net` и сокету Docker. Остаётся зарегистрировать его в GitLab и задать переменные для доступа к Harbor.
+
+1. **Получить токен регистрации в GitLab:**
+
+   * Откройте `http://192.168.91.202:8080` под `root`.
+   * Перейдите в **Admin Area → CI/CD → Runners → New instance runner** (либо в настройки конкретного проекта/группы, если раннер нужен только ему).
+   * Скопируйте токен вида `glrt-...`.
+
+2. **Зарегистрировать раннер внутри уже работающего контейнера:**
+
+   Замените `<GLRT_TOKEN>` на скопированный токен.
+
+   ```bash
+   docker exec -it minimarket-gitlab-runner gitlab-runner register \
+     --url http://minimarket-gitlab \
+     --token <GLRT_TOKEN> \
+     --executor docker \
+     --docker-image docker:27-cli \
+     --docker-network-mode infra_net
+   ```
+
+   *(Если в GitLab запрашиваются теги или имя — укажите понятные значения, например `infra` / `docker`.)*
+
+3. **Проверить связь с GitLab:**
+
+   ```bash
+   docker exec minimarket-gitlab-runner gitlab-runner verify
+   ```
+
+4. **Задать переменные для пуша в Harbor (в GitLab):**
+
+   * В проекте `app-repo` откройте **Settings → CI/CD → Variables**.
+   * Добавьте `HARBOR_USER` (например, `admin`) и `HARBOR_PASSWORD` (пароль из `harbor_admin_password`).
+
+> Доступ из контейнера раннера к `kubectl` / `Minikube` для шага `deploy_to_k8s` проверим и донастроим отдельно, когда дойдём до реального деплоя манифестов.
+
+**Критерий готовности:** `gitlab-runner verify` проходит без ошибок, а в интерфейсе GitLab раннер отображается со статусом `Online`.
