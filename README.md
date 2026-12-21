@@ -315,31 +315,104 @@ docker compose up -d
 
 ### 5. Клонирование репозитория
 
-Стягиваем инфраструктурный репозиторий в рабочую папку пользователя `builder`.
+Стягиваем инфраструктурный репозиторий в рабочую папку пользователя builder.
 
-1. **Замените `<URL_INFRA_REPO>`** на реальную ссылку вашего репозитория на GitHub (например, `https://github.com/ShemetovDanila/DevOpsPro_admin.git`).
-2. Выполните команды:
+Замените `<URL_INFRA_REPO>` на реальную ссылку вашего репозитория на GitHub
+(например, `https://github.com/ShemetovDanila/DevOpsPro_admin.git`):
 
-   ```bash
-   mkdir -p ~/work
-   cd ~/work
-   git clone <URL_INFRA_REPO> infra-repo
-   cd infra-repo
-   ```
+```bash
+mkdir -p ~/work
+cd ~/work
+git clone <URL_INFRA_REPO> infra-repo
+cd infra-repo
+```
 
-### 6. Запуск Docker Compose
+### 6. Создание файла `.env` и запуск Docker Compose
 
-Поднимаем окружения.
+#### 6.1 Создание `.env`
+
+Docker Compose автоматически читает файл `.env` из директории запуска и
+подставляет значения в `compose.yaml`. Создаём его **до** запуска compose:
 
 ```bash
 cd ~/work/infra-repo
+
+cat > .env <<'EOF'
+COMPOSE_PROJECT_NAME=minimarket_infra
+TZ=Asia/Krasnoyarsk
+
+GITLAB_HOSTNAME=192.168.91.202
+GITLAB_HTTP_PORT=8080
+GITLAB_HTTPS_PORT=8443
+GITLAB_SSH_PORT=2222
+GITLAB_ROOT_PASSWORD=<PASSWORD>
+EOF
+```
+
+Замените `<PASSWORD>` на реальный пароль root-пользователя GitLab
+(придумайте свой, не менее 8 символов).
+
+Проверяем, что файл записался корректно:
+
+```bash
+cat .env
+```
+
+> **Не коммитьте этот файл.** Файл содержит пароль и служебные значения,
+> которые зависят от машины. Добавьте `.env` в `.gitignore` (если его там ещё
+> нет) и храните локально; для коллег — отдельный шаблон `.env.example`
+> без секретов.
+>
+> Обратите внимание: строки `EOF` в команде обёрнуты в кавычки — это важно.
+> Без кавычек shell развернёт переменные `<PASSWORD>` и прочие `$...` ещё
+> до записи файла, и содержимое будет испорчено.
+
+#### 6.2 Запуск окружения
+
+```bash
 docker compose up -d
 ```
 
-Проверка:
+> Первый запуск может занять несколько минут: скачиваются образы GitLab
+> и других сервисов. Если уже запущен Harbor и поднят minikube — они
+> продолжат работать параллельно, compose затрагивает только свои контейнеры
+> с префиксом `minimarket_infra`.
+
+#### 6.3 Проверка
 
 ```bash
-docker compose ps
-docker compose logs --tail=30 gitlab
-curl -I http://localhost:8080
+docker compose ps                    # все сервисы в статусе Up (healthy)
+docker compose logs --tail=30 gitlab # в конце — признаки успешной инициализации
+curl -I http://localhost:8080        # 200 или 302 — веб-интерфейс GitLab отвечает
 ```
+
+Дополнительно проверьте, что окружение поднялось под правильным проектом
+и не конфликтует с Harbor/minikube:
+
+```bash
+docker ps --format '{{.Names}}\t{{.Status}}' | sort
+```
+
+В списке должны быть контейнеры `minimarket_infra-*` (GitLab и сопутствующие
+сервисы), контейнеры `harbor-*` и контейнер `minikube` — все в статусе `Up`.
+
+**Критерий готовности:** `docker compose ps` показывает все сервисы `Up`,
+веб-интерфейс GitLab открывается на `http://192.168.91.202:8080`,
+вход под `root` с паролем из `GITLAB_ROOT_PASSWORD` проходит успешно.
+
+#### 6.4 Известные проблемы
+
+**1) GitLab в статусе `Restarting` или `starting` несколько минут.**
+Норма: GitLab инициализируется 2–5 минут после старта (миграции БД,
+создание ключей). Смотрите прогресс: `docker compose logs -f gitlab`
+и ждите строки о готовности.
+
+**2) Порт 8080 занят.**
+В GitLab и Harbor порты разные (8080 и 8081), но проверьте, что на хосте
+ничто другое не слушает 8080: `sudo ss -tlnp | grep 8080`. Если конфликт —
+поменяйте `GITLAB_HTTP_PORT` в `.env` и перезапустите `docker compose up -d`.
+
+**3) Переменные из `.env` не подхватились.**
+Файл должен называться ровно `.env` (не `env`, не `.env.txt`) и лежать
+в той же директории, откуда выполняется `docker compose up -d`.
+Проверить подстановку: `docker compose config | grep GITLAB`.
