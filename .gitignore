@@ -1,0 +1,13 @@
+.env
+.env.*
+!.env.example
+
+*.pem
+*.key
+*.crt
+kubeconfig
+*.kubeconfig
+
+*.log
+backups/
+*.tar.gz
