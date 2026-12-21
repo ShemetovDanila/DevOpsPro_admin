@@ -442,7 +442,7 @@ docker ps --format '{{.Names}}\t{{.Status}}' | sort
 
    ```bash
    docker exec -it minimarket-gitlab-runner gitlab-runner register \
-     --url http://minimarket-gitlab \
+     --url http://192.168.91.202 \
      --token <GLRT_TOKEN> \
      --executor docker \
      --docker-image docker:27-cli \
