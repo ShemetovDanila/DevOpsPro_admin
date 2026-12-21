@@ -65,97 +65,253 @@ git --version && docker --version && docker compose version
 
 ### 3. Установка и запуск Minikube и kubectl
 
-Устанавливаем `kubectl` и `Minikube`, заранее настраиваем сеть/DNS (чтобы избежать ошибок скачивания образов по IPv6 и сбоев внутреннего DNS `192.168.49.1:53`) и запускаем однонодовый кластер.
+Устанавливаем `kubectl` и `Minikube`, запускаем однонодовый кластер
+на Kubernetes с CNI Flannel и проверяем готовность.
 
-1. **Установить `kubectl` (если ещё не установлен):**
-
-   ```bash
-   sudo snap install kubectl --classic
-   kubectl version --client
-   ```
-
-2. **Проверить доступность реестра образов с ВМ:**
-
-   ```bash
-   curl -4 -I --max-time 10 https://registry.k8s.io/v2/
-   ```
-
-   *(Если команда не отвечает, проверьте выход в интернет и DNS в `/etc/resolv.conf` — без доступа к реестру `minikube start` не сможет скачать системные образы.)*
-
-3. **Установить `Minikube`:**
-
-   ```bash
-   curl -LO https://github.com/kubernetes/minikube/releases/latest/download/minikube-linux-amd64
-   sudo install minikube-linux-amd64 /usr/local/bin/minikube
-   rm minikube-linux-amd64
-   ```
-
-4. **Очистить предыдущие неудачные попытки (если были):**
-
-   ```bash
-   minikube delete --purge
-   ```
-
-5. **Запустить Minikube с явным DNS, стабильной версией Kubernetes и без проблемного swap-предупреждения:**
-
-   ```bash
-   minikube start \
-     --driver=docker \
-     --kubernetes-version=v1.35.0 \
-     --image-repository=registry.k8s.io \
-     --extra-config=kubelet.fail-swap-on=false \
-     --docker-opt="dns=8.8.8.8" \
-     --docker-opt="dns=1.1.1.1"
-   ```
-
-   *(Если в вашей сети `8.8.8.8` / `1.1.1.1` недоступны, замените их на рабочий DNS вашей инфраструктуры.)*
-
-6. **Обновить контекст `kubectl` и проверить кластер:**
-
-   ```bash
-   minikube update-context
-   minikube status
-   kubectl get nodes -o wide
-   kubectl get pods -A
-   ```
-
-**Критерий готовности:** В `minikube status` строки `host`, `kubelet`, `apiserver` в состоянии `Running`, а `kubectl get nodes -o wide` показывает узел `minikube` со статусом `Ready`.
-
-### 4. Установка Harbor
-
-Поднимаем локальный реестр образов `Harbor` на порту `8081` и настраиваем доверие Docker к нему.
-
-1. Скачайте актуальный релиз `harbor-offline-installer` со страницы релизов `goharbor/harbor` на GitHub и распакуйте его в `~/opt/harbor` (чтобы внутри лежал `harbor.yml.tmpl` и `install.sh`).
-2. Скопируйте шаблон конфига:
-
-   ```bash
-   mkdir -p ~/opt/harbor ~/data/harbor
-   cd ~/opt/harbor
-   cp harbor.yml.tmpl harbor.yml
-   ```
-3. Откройте `harbor.yml` и **обязательно поменяйте три параметра**:
-   * `hostname`: замените на реальный IP-адрес вашей ВМ (например, `192.168.1.50`), без `http://`.
-   * `data_volume`: замените на `/home/builder/data/harbor`.
-   * `http.port`: задайте `8081` (в блоке `http:`). Если HTTPS не используете, закомментируйте блок `https:` целиком.
-4. Запустите подготовку и установку:
-
-   ```bash
-   ./prepare
-   ./install.sh
-   ```
-5. Доверие Docker к локальному реестру (если без TLS). **Замените `<VM_IP>` на реальный IP ВМ**:
-
-   ```bash
-   echo '{"insecure-registries":["<VM_IP>:8081"]}' | sudo tee /etc/docker/daemon.json
-   sudo systemctl restart docker
-   ```
-
-Проверка:
+1. **Установка kubectl**
 
 ```bash
-docker ps --filter "name=harbor"
-curl -I http://localhost:8081
+sudo snap install kubectl --classic
+kubectl version --client
 ```
+
+> Kubernetes поддерживает разницу в ±1 minor-версию между клиентом и сервером,
+> поэтому несовпадение версий kubectl и ноды допустимо.
+
+2. **Установка Minikube**
+
+```bash
+curl -LO https://github.com/kubernetes/minikube/releases/latest/download/minikube-linux-amd64
+sudo install minikube-linux-amd64 /usr/local/bin/minikube
+rm minikube-linux-amd64
+minikube version   # ожидаем: v1.39.0 или новее
+```
+
+3. **Проверка доступа к реестрам образов**
+
+```bash
+curl -I --max-time 10 https://registry.k8s.io/v2/        # 401 — норма, реестр требует авторизацию
+curl -I --max-time 10 https://registry-1.docker.io/v2/   # 401 — норма
+```
+
+> Если реестры не отвечают — проверить выход в интернет и DNS (`/etc/resolv.conf`):
+> без них `minikube start` не сможет скачать системные образы.
+
+4. **Запуск кластера**
+
+```bash
+minikube start \
+  --driver=docker \
+  --kubernetes-version=v1.35.0 \
+  --cni=flannel
+```
+
+> Flannel выбран вместо дефолтного kindnet: в манифестах Minikube образ kindnetd
+> ссылается на реестр `registry.k8s.io`, где нужного тега может не быть
+> (образ публикуется в Docker Hub как `kindest/kindnetd`), что приводит
+> к `ImagePullBackOff` и статусу узла `NotReady`.
+>
+> Если в сети требуется явный DNS для docker (в нашей сети — 192.168.100.11
+> и 192.168.100.12), добавьте к команде:
+> `--docker-opt="dns=192.168.100.11" --docker-opt="dns=192.168.100.12"`
+
+5. **Проверка готовности (сначала подождать 1 минуту)**
+
+```bash
+minikube status
+kubectl get nodes -o wide
+kubectl get pods -A
+```
+
+**Критерий готовности:**
+- `minikube status`: `host`, `kubelet`, `apiserver` — в состоянии `Running`;
+- `kubectl get nodes -o wide`: узел `minikube` — `Ready`;
+- `kubectl get pods -A`: все поды в статусе `Running`, в том числе
+  `kube-flannel/kube-flannel-ds-*`, `coredns-*`, `etcd-*`,
+  `kube-apiserver-*`, `kube-proxy-*`, `kube-scheduler-*`,
+  `kube-controller-manager-*`, `storage-provisioner`.
+
+Кластер считается не готовым, пока хотя бы один из этих подов не `Running`:
+узел остаётся `NotReady`, а поды без тольераций висят в `Pending`.
+
+### 4. Установка Harbor (локальный реестр образов)
+
+Поднимаем приватный реестр Harbor на железном хосте на порту `8081` (HTTP,
+без TLS) и настраиваем доверие Docker к нему. Harbor работает как набор
+docker-контейнеров на хосте, отдельно от minikube.
+
+> **Важно про порядок.** Сначала настраиваем доверие Docker (шаг 4.1),
+> потом ставим Harbor (шаг 4.2–4.5). Рестарт docker-демона останавливает
+> все контейнеры, включая minikube, — поэтому «опасный» рестарт делаем
+> до установки, а после установки Docker не трогаем.
+
+#### 4.1 Предварительные требования
+
+```bash
+docker --version
+docker compose version   # нужно >= 2.23.1; если нет — sudo apt install docker-compose-plugin
+```
+
+> Рекомендуется 4 ГБ+ свободной RAM и 50 ГБ+ диска под данные реестра.
+
+#### 4.2 Доверие Docker к реестру (если без TLS)
+
+Так как реестр будет доступен по HTTP, Docker без настройки откажется
+с ним работать (`http: server gave HTTP response to HTTPS client`).
+
+Проверьте, существует ли `/etc/docker/daemon.json`. Если файл уже есть —
+**добавьте** ключ `insecure-registries` в существующий конфиг, не затирая
+остальные параметры. Если файла нет — создайте (подставьте реальный IP
+хоста, без `http://`):
+
+```bash
+echo '{"insecure-registries":["192.168.91.202:8081"]}' | sudo tee /etc/docker/daemon.json
+sudo systemctl restart docker
+```
+
+> Пишите IP явно, не через shell-переменную: если переменная объявлена
+> в другой сессии, в файл запишется буквальная строка `"${VM_IP}:8081"`,
+> и Docker упадёт при старте. Если это произошло:
+> `sudo systemctl reset-failed docker.service` после исправления файла.
+
+Проверяем, что демон поднялся и доверие активно:
+
+```bash
+systemctl is-active docker          # ожидаем: active
+docker info | grep -A2 Insecure     # в списке должен быть 192.168.91.202:8081
+```
+
+Проверяем, что minikube пережил рестарт (контейнер поднимается сам
+по restart policy `always`; если нет — просто `minikube start`, профиль цел):
+
+```bash
+minikube status
+kubectl get pods -A
+```
+
+#### 4.3 Скачивание и распаковка Harbor
+
+Актуальный релиз берём со страницы релизов `goharbor/harbor` на GitHub
+(на момент написания — v2.16.0):
+
+```bash
+mkdir -p ~/opt ~/data/harbor
+cd ~/opt
+wget https://github.com/goharbor/harbor/releases/download/v2.15.5/harbor-offline-installer-v2.15.5.tgz
+tar xzf harbor-offline-installer-v2.15.5.tgz
+cd harbor
+```
+
+#### 4.4 Конфигурация harbor.yml
+
+```bash
+cp harbor.yml.tmpl harbor.yml
+```
+
+Откройте `harbor.yml` и обязательно поменяйте параметры:
+
+- `hostname:` — реальный IP-адрес хоста (например, `192.168.91.202`),
+  **без** `http://`, не `localhost` и не `127.0.0.1` — по этому адресу
+  к реестру будут обращаться клиенты;
+- `harbor_admin_password:` — собственный пароль вместо дефолтного
+  `Harbor12345` (он общеизвестен);
+- `data_volume:` — путь хранения данных, например `/home/builder/data/harbor`;
+- блок `http:` — порт `8081`;
+- блок `https:` — **закомментируйте целиком**, иначе `prepare` потребует
+  сертификаты, которых нет.
+
+Пример изменённых строк:
+
+```yaml
+hostname: 192.168.91.202
+
+http:
+  port: 8081
+
+# https:
+#   port: 443
+#   certificate: /your/certificate/path
+#   private_key: /your/private/key/path
+
+harbor_admin_password: <ваш_пароль>
+
+data_volume: /home/builder/data/harbor
+```
+
+#### 4.5 Установка
+
+```bash
+sudo ./install.sh
+```
+
+> Скрипт сам выполняет `prepare` и поднимает все контейнеры через
+> docker compose. Отдельно `./prepare` перед установкой запускать не нужно —
+> он используется при изменении конфигурации уже установленного Harbor.
+
+
+#### 4.6 Проверка работоспособности
+
+```bash
+docker ps --filter "name=harbor"   # все контейнеры harbor-* в статусе Up
+curl -I http://localhost:8081      # 200 или 302 — веб-интерфейс отвечает
+```
+
+Главная проверка — логин Docker в реестр (именно она показывает,
+что доверие к insecure-реестру работает; без `http://`):
+
+```bash
+docker login 192.168.91.202:8081 -u admin   # пароль — из harbor_admin_password
+```
+
+Проверяем полный цикл push:
+
+```bash
+docker pull busybox:latest
+docker tag busybox:latest 192.168.91.202:8081/library/busybox:test
+docker push 192.168.91.202:8081/library/busybox:test
+```
+
+> Перед первым push создайте в веб-интерфейсе Harbor проект `library`
+> (или разрешите публичные проекты в настройках).
+
+**Критерий готовности:** все контейнеры `harbor-*` в статусе `Up`,
+`docker login` проходит без ошибок TLS, тестовый образ успешно пушится
+в реестр, minikube-кластер остаётся в `Running` / `Ready`.
+
+#### 4.7 Известные проблемы
+
+**1) `http: server gave HTTP response to HTTPS client` при push/login.**
+Docker не добавлен в `insecure-registries` или рестарт демона не выполнен.
+Проверьте `/etc/docker/daemon.json` (IP без `http://`, валидный JSON) и
+перезапустите Docker.
+
+**2) Docker не стартует после правки `daemon.json`
+(`Start request repeated too quickly`).**
+Скорее всего, в файл попала буквальная переменная (`"${VM_IP}:8081"`)
+или сломан JSON. Исправьте файл, затем:
+
+```bash
+sudo systemctl reset-failed docker.service
+sudo systemctl restart docker
+```
+
+**3) После перезапуска Docker часть контейнеров Harbor не поднимается.**
+Известная особенность Harbor: рестарт демона останавливает контейнеры,
+и не все корректно стартуют обратно. Лечение — перезапустить стек целиком:
+
+```bash
+cd ~/opt/harbor/harbor
+docker compose down
+docker compose up -d
+```
+
+**4) Minikube в статусе `Stopped` после рестарта Docker.**
+Нормальное поведение: контейнер получает SIGKILL, состояние сохранено.
+Лечение: `minikube start` — кластер восстановится из профиля.
+
+**5) `prepare` падает на отсутствии сертификатов.**
+Не закомментирован блок `https:` в `harbor.yml` — закомментируйте его целиком.
+
 
 ### 5. Клонирование репозитория
 
