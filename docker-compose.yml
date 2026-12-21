@@ -22,7 +22,7 @@ services:
     networks:
       - infra_net
     
-    docmost:
+  docmost:
     image: docmost/docmost:latest
     container_name: minimarket-docmost
     restart: unless-stopped
