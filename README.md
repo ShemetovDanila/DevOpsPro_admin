@@ -345,12 +345,20 @@ GITLAB_HOSTNAME=192.168.91.202
 GITLAB_HTTP_PORT=8080
 GITLAB_HTTPS_PORT=8443
 GITLAB_SSH_PORT=2222
-GITLAB_ROOT_PASSWORD=<PASSWORD>
+GITLAB_ROOT_PASSWORD=<GITLABPASSWORD>
+
+DOCMOST_HOSTNAME=192.168.91.202
+DOCMOST_PORT=3000
+DOCMOST_APP_SECRET=<СГЕНЕРИРУЙ_КЛЮЧ>
+DOCMOST_DB_PASSWORD=<ПАРОЛЬ_БД_DOCMOST>
 EOF
 ```
 
-Замените `<PASSWORD>` на реальный пароль root-пользователя GitLab
-(придумайте свой, не менее 8 символов).
+Замените все `<PASSWORD>` на реальный пароль (придумайте свой, не менее 8 символов).
+
+Сгенерировать `DOCMOST_APP_SECRET` (нужна случайная строка минимум 32 символа) можно прямо на ВМ:
+```bash
+openssl rand -hex 32
 
 Проверяем, что файл записался корректно:
 

@@ -21,11 +21,55 @@ services:
     shm_size: '256m'
     networks:
       - infra_net
+    
+    docmost:
+    image: docmost/docmost:latest
+    container_name: minimarket-docmost
+    restart: unless-stopped
+    depends_on:
+      - docmost-db
+      - docmost-redis
+    environment:
+      APP_URL: 'http://${DOCMOST_HOSTNAME}:${DOCMOST_PORT}'
+      APP_SECRET: '${DOCMOST_APP_SECRET}'
+      DATABASE_URL: 'postgresql://docmost:${DOCMOST_DB_PASSWORD}@docmost-db:5432/docmost?schema=public'
+      REDIS_URL: 'redis://docmost-redis:6379'
+    ports:
+      - "${DOCMOST_PORT}:3000"
+    volumes:
+      - docmost_data:/app/data/storage
+    networks:
+      - infra_net
+
+  docmost-db:
+    image: postgres:16-alpine
+    container_name: minimarket-docmost-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: docmost
+      POSTGRES_USER: docmost
+      POSTGRES_PASSWORD: '${DOCMOST_DB_PASSWORD}'
+    volumes:
+      - docmost_db_data:/var/lib/postgresql/data
+    networks:
+      - infra_net
+
+  docmost-redis:
+    image: redis:7.2-alpine
+    container_name: minimarket-docmost-redis
+    restart: unless-stopped
+    volumes:
+      - docmost_redis_data:/data
+    networks:
+      - infra_net
 
 volumes:
   gitlab_config:
   gitlab_logs:
   gitlab_data:
+  docmost_data:
+  docmost_db_data:
+  docmost_redis_data:
 
 networks:
   infra_net:
