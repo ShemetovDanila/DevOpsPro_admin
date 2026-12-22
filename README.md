@@ -448,7 +448,7 @@ docker ps --format '{{.Names}}\t{{.Status}}' | sort
      --token <GLRT_TOKEN> \
      --executor docker \
      --docker-image docker:27-cli \
-     --docker-network-mode infra_net
+     --docker-network-mode minimarket_infra_infra_net
    ```
 
    *(Если в GitLab запрашиваются теги или имя — укажите понятные значения, например `infra` / `docker`.)*

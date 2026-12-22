@@ -25,7 +25,9 @@ build_and_push:
 
 deploy_minikube:
   stage: deploy
-  image: bitnami/kubectl:latest
+  image:
+    name: bitnami/kubectl:latest
+    entrypoint: [""]
   needs:
     - build_and_push
   script:
