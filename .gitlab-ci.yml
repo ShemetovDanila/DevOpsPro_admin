@@ -45,7 +45,19 @@ deploy_minikube:
     - kubectl -n "${K8S_NAMESPACE}" create secret docker-registry harbor-secret --docker-server="${HARBOR_URL}" --docker-username="${HARBOR_USER}" --docker-password="${HARBOR_PASSWORD}" --dry-run=client -o yaml | kubectl apply -f -
 
     # Создание секретов
-    - kubectl -n "${K8S_NAMESPACE}" create secret generic minimarket-secrets --from-literal=POSTGRES_PASSWORD="${POSTGRES_PASSWORD}" --from-literal=DATABASE_URL="${DATABASE_URL}" --from-literal=SECRET_KEY="${SECRET_KEY}" --dry-run=client -o yaml | kubectl apply -f -
+    - |
+      set -eu
+
+      : "${POSTGRES_PASSWORD:?Переменная POSTGRES_PASSWORD не задана}"
+      : "${SECRET_KEY:?Переменная SECRET_KEY не задана}"
+
+      DATABASE_URL="postgresql://minimarket:${POSTGRES_PASSWORD}@postgres:5432/minimarket"
+
+      kubectl -n "${K8S_NAMESPACE}" create secret generic minimarket-secrets \
+        --from-literal=POSTGRES_PASSWORD="${POSTGRES_PASSWORD}" \
+        --from-literal=DATABASE_URL="${DATABASE_URL}" \
+        --from-literal=SECRET_KEY="${SECRET_KEY}" \
+        --dry-run=client -o yaml | kubectl apply -f -
 
     # Применение конфигурации и PostgreSQL
     - kubectl apply -f k8s/configmap.yaml -f k8s/postgres.yaml
