@@ -31,21 +31,34 @@ deploy_minikube:
   needs:
     - build_and_push
   script:
+    # Подключение к Minikube
     - export KUBECONFIG="$KUBE_CONFIG"
-    - echo "Current Kubernetes API:"
-    - kubectl config view --minify -o jsonpath='{.clusters[0].cluster.server}'
-    - echo ""
-    - echo "Testing current API endpoint:"
-    - kubectl --request-timeout=5s get --raw=/version || true
-    - echo "Testing Minikube Docker IP:"
-    - kubectl --server=https://172.18.0.7:8443 --insecure-skip-tls-verify=true --request-timeout=5s get --raw=/version || true
+    - CLUSTER=$(kubectl config view --minify -o jsonpath='{.contexts[0].context.cluster}')
+    - kubectl config set-cluster "$CLUSTER" --server=https://172.18.0.7:8443 --insecure-skip-tls-verify=true
+
+    # Проверка подключения
+    - kubectl config view --minify
+    - kubectl get --raw=/version
+
+    # Создание namespace
     - kubectl apply -f k8s/namespace.yaml
+
+    # Создание секретов
     - kubectl -n "${K8S_NAMESPACE}" create secret generic minimarket-secrets --from-literal=POSTGRES_PASSWORD="${POSTGRES_PASSWORD}" --from-literal=DATABASE_URL="${DATABASE_URL}" --from-literal=SECRET_KEY="${SECRET_KEY}" --dry-run=client -o yaml | kubectl apply -f -
+
+    # Применение конфигурации и PostgreSQL
     - kubectl apply -f k8s/configmap.yaml -f k8s/postgres.yaml
     - kubectl -n "${K8S_NAMESPACE}" rollout status deployment/postgres --timeout=120s
+
+    # Применение Backend и Frontend
     - kubectl apply -f k8s/backend.yaml -f k8s/frontend.yaml
+
+    # Обновление образов
     - kubectl -n "${K8S_NAMESPACE}" set image deployment/backend backend="${HARBOR_URL}/${HARBOR_PROJECT}/backend:${IMAGE_TAG}"
     - kubectl -n "${K8S_NAMESPACE}" set image deployment/frontend frontend="${HARBOR_URL}/${HARBOR_PROJECT}/frontend:${IMAGE_TAG}"
+
+    # Проверка запуска приложений
     - kubectl -n "${K8S_NAMESPACE}" rollout status deployment/backend --timeout=120s
     - kubectl -n "${K8S_NAMESPACE}" rollout status deployment/frontend --timeout=120s
+
   when: manual
