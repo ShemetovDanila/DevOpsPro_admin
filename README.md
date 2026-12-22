@@ -538,6 +538,8 @@ docker ps --format '{{.Names}}\t{{.Status}}' | sort
    | `POSTGRES_PASSWORD` | Пароль пользователя БД для `k8s/postgres.yaml` | Да / Да |
    | `DATABASE_URL` | Строка подключения FastAPI к сервису `postgres` | Да / Да |
    | `SECRET_KEY` | Ключ для JWT-токенов приложения | Да / Да |
+   | `KUBE_CONFIG` | kubeconfig кластера Minikube для джобы деплоя | Нет / Нет |
+
 
    Значения:
 
@@ -548,12 +550,16 @@ docker ps --format '{{.Names}}\t{{.Status}}' | sort
      `postgresql://minimarket:<POSTGRES_PASSWORD>@postgres:5432/minimarket`
      (пользователь и БД заданы в Deployment как `minimarket`, Service — `postgres`);
    - `SECRET_KEY` — сгенерируйте на ВМ: `openssl rand -hex 32`.
+   - `KUBE_CONFIG` — содержимое kubeconfig кластера. Получите его на ВМ:
+   ```bash
+   kubectl config view --minify --raw
+   ```
 
    Для каждой переменной заполните поля:
 
    - **Key** — название из таблицы;
    - **Value** — значение из списка выше;
-   - **Type** — `Variable` (по умолчанию);
+   - **Type** — `Variable` (по умолчанию) / Для `KUBE_CONFIG` - `File`;
    - **Protect variable** — включить: переменная доступна только в джобах
      на защищённых ветках;
    - **Mask variable** — включить для всех, **кроме** `HARBOR_USER`:

@@ -31,6 +31,7 @@ deploy_minikube:
   needs:
     - build_and_push
   script:
+    - export KUBECONFIG="\$KUBE_CONFIG"
     - kubectl apply -f k8s/namespace.yaml
     - kubectl -n "${K8S_NAMESPACE}" create secret generic minimarket-secrets --from-literal=POSTGRES_PASSWORD="${POSTGRES_PASSWORD}" --from-literal=DATABASE_URL="${DATABASE_URL}" --from-literal=SECRET_KEY="${SECRET_KEY}" --dry-run=client -o yaml | kubectl apply -f -
     - kubectl apply -f k8s/configmap.yaml -f k8s/postgres.yaml
