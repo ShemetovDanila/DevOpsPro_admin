@@ -32,6 +32,13 @@ deploy_minikube:
     - build_and_push
   script:
     - export KUBECONFIG="$KUBE_CONFIG"
+    - echo "Current Kubernetes API:"
+    - kubectl config view --minify -o jsonpath='{.clusters[0].cluster.server}'
+    - echo ""
+    - echo "Testing current API endpoint:"
+    - kubectl --request-timeout=5s get --raw=/version || true
+    - echo "Testing Minikube Docker IP:"
+    - kubectl --server=https://172.18.0.7:8443 --insecure-skip-tls-verify=true --request-timeout=5s get --raw=/version || true
     - kubectl apply -f k8s/namespace.yaml
     - kubectl -n "${K8S_NAMESPACE}" create secret generic minimarket-secrets --from-literal=POSTGRES_PASSWORD="${POSTGRES_PASSWORD}" --from-literal=DATABASE_URL="${DATABASE_URL}" --from-literal=SECRET_KEY="${SECRET_KEY}" --dry-run=client -o yaml | kubectl apply -f -
     - kubectl apply -f k8s/configmap.yaml -f k8s/postgres.yaml
