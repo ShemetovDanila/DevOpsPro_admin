@@ -9,6 +9,8 @@
 infra-repo/
 ├── README.md            # Инструкция по развёртыванию окружения
 └── docker-compose.yml   # Описание сервисов (на текущем шаге — только GitLab)
+└── .gitlab-ci.yml
+└── k8s/
 ```
 
 ---
@@ -465,3 +467,46 @@ docker ps --format '{{.Names}}\t{{.Status}}' | sort
 > Доступ из контейнера раннера к `kubectl` / `Minikube` для шага `deploy_to_k8s` проверим и донастроим отдельно, когда дойдём до реального деплоя манифестов.
 
 **Критерий готовности:** `gitlab-runner verify` проходит без ошибок, а в интерфейсе GitLab раннер отображается со статусом `Online`.
+
+### 8. Перенос пайплайна и манифестов в `app-repo` и настройка CI/CD Variables
+
+После регистрации раннера переносим стартовый `.gitlab-ci.yml` и манифесты `k8s/` из `infra-repo` в рабочий репозиторий приложения (`app-repo`), чтобы разработчик мог быстро выкатить первый контур в Minikube.
+
+1. **Клонировать рабочий репозиторий (если ещё не склонирован):**
+
+   ```bash
+   cd ~/work
+   git clone <URL_APP_REPO> app-repo
+   ```
+
+2. **Скопировать пайплайн и директорию `k8s/` из `infra-repo`:**
+
+   ```bash
+  cp ~/work/infra-repo/.gitlab-ci.yml ~/work/app-repo/.gitlab-ci.yml
+  cp -r ~/work/infra-repo/k8s ~/work/app-repo/
+   ```
+
+3. **Зафиксировать изменения в `app-repo`:**
+
+   ```bash
+  cd ~/work/app-repo
+  git status
+  git add .gitlab-ci.yml k8s/
+  git commit -m "chore: add initial CI pipeline and k8s manifests"
+  git push -u origin main
+   ```
+
+4. **Заполнить GitLab CI/CD Variables:**
+
+В проекте `app-repo` откройте Settings → CI/CD → Variables и добавьте переменные:
+
+| Ключ | Назначение | Masked / Protected |
+| --- | --- | --- |
+| `HARBOR_USER` | Пользователь реестра Harbor (`admin`) | Нет / Да |
+| `HARBOR_PASSWORD` | Пароль от Harbor | Да / Да |
+| `POSTGRES_PASSWORD` | Пароль пользователя БД для `k8s/postgres.yaml` | Да / Да |
+| `DATABASE_URL` | Строка подключения FastAPI к сервису `postgres` | Да / Да |
+| `SECRET_KEY` | Ключ для JWT-токенов приложения | Да / Да |
+
+
+Критерий готовности: в `app-repo` есть `.gitlab-ci.yml` и `k8s/`, в GitLab заданы все 5 переменных, первый пайплайн собирает/пушит образы в Harbor и позволяет вручную запустить deploy_minikube.

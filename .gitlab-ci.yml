@@ -1,9 +1,6 @@
 stages:
-  - test_and_sast
-  - build_and_push
-  - security_audit
+  - build
   - deploy
-  - load_test
 
 variables:
   HARBOR_URL: "192.168.91.202:8081"
@@ -16,63 +13,29 @@ workflow:
     - if: '$CI_COMMIT_BRANCH == "main"'
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main"'
 
-api_tests:
-  stage: test_and_sast
-  image: alpine:3.20
-  script:
-    - echo "api tests placeholder"
-
-semgrep_sast:
-  stage: test_and_sast
-  image: returntocorp/semgrep:latest
-  script:
-    - echo "semgrep placeholder"
-  allow_failure: true
-
-docker_build_and_push:
-  stage: build_and_push
+build_and_push:
+  stage: build
   image: docker:27-cli
-  needs:
-    - api_tests
-    - semgrep_sast
   script:
     - docker login -u "${HARBOR_USER}" -p "${HARBOR_PASSWORD}" "${HARBOR_URL}"
-    - echo "build and push ${HARBOR_URL}/${HARBOR_PROJECT}/backend:${IMAGE_TAG}"
-    - echo "build and push ${HARBOR_URL}/${HARBOR_PROJECT}/frontend:${IMAGE_TAG}"
+    - docker build -t "${HARBOR_URL}/${HARBOR_PROJECT}/backend:${IMAGE_TAG}" ./backend
+    - docker build -t "${HARBOR_URL}/${HARBOR_PROJECT}/frontend:${IMAGE_TAG}" ./frontend
+    - docker push "${HARBOR_URL}/${HARBOR_PROJECT}/backend:${IMAGE_TAG}"
+    - docker push "${HARBOR_URL}/${HARBOR_PROJECT}/frontend:${IMAGE_TAG}"
 
-trivy_image_scan:
-  stage: security_audit
-  image: aquasec/trivy:latest
-  needs:
-    - docker_build_and_push
-  script:
-    - echo "trivy scan placeholder"
-  allow_failure: true
-
-opa_manifest_check:
-  stage: security_audit
-  image: openpolicyagent/conftest:latest
-  needs:
-    - docker_build_and_push
-  script:
-    - echo "conftest placeholder"
-  allow_failure: true
-
-deploy_to_k8s:
+deploy_minikube:
   stage: deploy
   image: bitnami/kubectl:latest
   needs:
-    - trivy_image_scan
-    - opa_manifest_check
+    - build_and_push
   script:
-    - echo "kubectl apply placeholder for namespace ${K8S_NAMESPACE}"
-  when: manual
-
-load_test:
-  stage: load_test
-  image: grafana/k6:latest
-  needs:
-    - deploy_to_k8s
-  script:
-    - echo "k6 load test placeholder"
+    - kubectl apply -f k8s/namespace.yaml
+    - kubectl -n "${K8S_NAMESPACE}" create secret generic minimarket-secrets --from-literal=POSTGRES_PASSWORD="${POSTGRES_PASSWORD}" --from-literal=DATABASE_URL="${DATABASE_URL}" --from-literal=SECRET_KEY="${SECRET_KEY}" --dry-run=client -o yaml | kubectl apply -f -
+    - kubectl apply -f k8s/configmap.yaml -f k8s/postgres.yaml
+    - kubectl -n "${K8S_NAMESPACE}" rollout status deployment/postgres --timeout=120s
+    - kubectl apply -f k8s/backend.yaml -f k8s/frontend.yaml
+    - kubectl -n "${K8S_NAMESPACE}" set image deployment/backend backend="${HARBOR_URL}/${HARBOR_PROJECT}/backend:${IMAGE_TAG}"
+    - kubectl -n "${K8S_NAMESPACE}" set image deployment/frontend frontend="${HARBOR_URL}/${HARBOR_PROJECT}/frontend:${IMAGE_TAG}"
+    - kubectl -n "${K8S_NAMESPACE}" rollout status deployment/backend --timeout=120s
+    - kubectl -n "${K8S_NAMESPACE}" rollout status deployment/frontend --timeout=120s
   when: manual
