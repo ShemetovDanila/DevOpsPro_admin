@@ -105,7 +105,8 @@ curl -I --max-time 10 https://registry-1.docker.io/v2/   # 401 — норма
 minikube start \
   --driver=docker \
   --kubernetes-version=v1.35.0 \
-  --cni=flannel
+  --cni=flannel \
+  --network=minimarket_infra_infra_net
 ```
 
 > Flannel выбран вместо дефолтного kindnet: в манифестах Minikube образ kindnetd
