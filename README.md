@@ -482,31 +482,104 @@ docker ps --format '{{.Names}}\t{{.Status}}' | sort
 2. **Скопировать пайплайн и директорию `k8s/` из `infra-repo`:**
 
    ```bash
-  cp ~/work/infra-repo/.gitlab-ci.yml ~/work/app-repo/.gitlab-ci.yml
-  cp -r ~/work/infra-repo/k8s ~/work/app-repo/
+   cp ~/work/infra-repo/.gitlab-ci.yml ~/work/app-repo/.gitlab-ci.yml
+   cp -r ~/work/infra-repo/k8s ~/work/app-repo/
    ```
 
-3. **Зафиксировать изменения в `app-repo`:**
+3. **Создать файл переменных окружения `.env` для локальной разработки:**
+
+   Файл хранит значения, которые приложение читает при локальном запуске.
+   Он не коммитится — в пайплайн секреты попадают через CI/CD Variables (п. 4).
 
    ```bash
-  cd ~/work/app-repo
-  git status
-  git add .gitlab-ci.yml k8s/
-  git commit -m "chore: add initial CI pipeline and k8s manifests"
-  git push -u origin main
+   cd ~/work/app-repo
+
+   cat > .env <<'EOF'
+   # --- Приложение FastAPI (локальный запуск) ---
+   APP_ENV=dev
+   LOG_LEVEL=INFO
+   DATABASE_URL=postgresql://minimarket:<POSTGRES_PASSWORD>@localhost:5432/minimarket
+   SECRET_KEY=<СГЕНЕРИРУЙ_КЛЮЧ>
+   EOF
    ```
+
+   Замените `<POSTGRES_PASSWORD>` на пароль БД (тот же, что пойдёт в CI/CD
+   Variables и k8s-секрет), `<СГЕНЕРИРУЙ_КЛЮЧ>` — на случайную строку:
+
+   ```bash
+   openssl rand -hex 32
+   ```
+
+   Убедитесь, что `.env` добавлен в `.gitignore`:
+
+   ```bash
+   grep -qx ".env" .gitignore || echo ".env" >> .gitignore
+   ```
+
+   > **Не коммитьте `.env`** — файл содержит пароли. Для коллег храните в
+   > репозитории шаблон `.env.example` без секретов. Обратите внимание: строки
+   > `EOF` обёрнуты в кавычки — без них shell развернёт `$...` ещё до записи
+   > файла, и содержимое будет испорчено.
+
+   > В локальном файле адрес БД — `localhost:5432` (приложение запускается на
+   > хосте). В кластере backend получает `DATABASE_URL` из секрета
+   > `minimarket-secrets`, где сервис доступен по имени `postgres` — поэтому
+   > в CI/CD Variables строка указывается с `postgres`, а не с `localhost`.
 
 4. **Заполнить GitLab CI/CD Variables:**
 
-В проекте `app-repo` откройте Settings → CI/CD → Variables и добавьте переменные:
+   В проекте `app-repo` откройте **Settings → CI/CD → Variables → Add variable**
+   и добавьте переменные:
 
-| Ключ | Назначение | Masked / Protected |
-| --- | --- | --- |
-| `HARBOR_USER` | Пользователь реестра Harbor (`admin`) | Нет / Да |
-| `HARBOR_PASSWORD` | Пароль от Harbor | Да / Да |
-| `POSTGRES_PASSWORD` | Пароль пользователя БД для `k8s/postgres.yaml` | Да / Да |
-| `DATABASE_URL` | Строка подключения FastAPI к сервису `postgres` | Да / Да |
-| `SECRET_KEY` | Ключ для JWT-токенов приложения | Да / Да |
+   | Ключ | Назначение | Masked / Protected |
+   | --- | --- | --- |
+   | `HARBOR_USER` | Пользователь реестра Harbor (`admin`) | Нет / Да |
+   | `HARBOR_PASSWORD` | Пароль от Harbor | Да / Да |
+   | `POSTGRES_PASSWORD` | Пароль пользователя БД для `k8s/postgres.yaml` | Да / Да |
+   | `DATABASE_URL` | Строка подключения FastAPI к сервису `postgres` | Да / Да |
+   | `SECRET_KEY` | Ключ для JWT-токенов приложения | Да / Да |
 
+   Значения:
 
-Критерий готовности: в `app-repo` есть `.gitlab-ci.yml` и `k8s/`, в GitLab заданы все 5 переменных, первый пайплайн собирает/пушит образы в Harbor и позволяет вручную запустить deploy_minikube.
+   - `HARBOR_USER` — `admin`; `HARBOR_PASSWORD` — пароль из
+     `harbor_admin_password` (шаг 4.4);
+   - `POSTGRES_PASSWORD` — придумайте свой пароль (минимум 8 символов);
+   - `DATABASE_URL` — соберите из манифеста `k8s/postgres.yaml`:
+     `postgresql://minimarket:<POSTGRES_PASSWORD>@postgres:5432/minimarket`
+     (пользователь и БД заданы в Deployment как `minimarket`, Service — `postgres`);
+   - `SECRET_KEY` — сгенерируйте на ВМ: `openssl rand -hex 32`.
+
+   Для каждой переменной заполните поля:
+
+   - **Key** — название из таблицы;
+   - **Value** — значение из списка выше;
+   - **Type** — `Variable` (по умолчанию);
+   - **Protect variable** — включить: переменная доступна только в джобах
+     на защищённых ветках;
+   - **Mask variable** — включить для всех, **кроме** `HARBOR_USER`:
+     маскирование требует значения длиной от 8 символов, короткое `admin`
+     GitLab не примет.
+
+   > **Про Protected-переменные.** По умолчанию защищена только ветка `main`.
+   > Если джобы падают с пустыми переменными — проверьте, что рабочая ветка
+   > добавлена в **Settings → Repository → Protected branches**, либо ведите
+   > работу из `main`.
+
+   > **Как переменные попадают в кластер.** Манифесты `k8s/` не содержат
+   > секретов в явном виде: пароли берутся из k8s-секрета `minimarket-secrets`
+   > (`k8s/postgres.yaml` — ключ `POSTGRES_PASSWORD`, backend — `DATABASE_URL`
+   > и `SECRET_KEY`). Секрет создаётся джобой деплоя из CI/CD-переменных в
+   > момент выката, поэтому значения не коммитятся и в логах джоб показываются
+   > как `[MASKED]`.
+
+5. **Зафиксировать изменения в `app-repo`:**
+
+   ```bash
+   cd ~/work/app-repo
+   git status
+   git add .gitlab-ci.yml k8s/ .gitignore
+   git commit -m "chore: add initial CI pipeline and k8s manifests"
+   git push -u origin main
+   ```
+
+Критерий готовности: в `app-repo` есть `.gitlab-ci.yml`, `k8s/` и локальный `.env` (не закоммичен), в GitLab заданы все 5 переменных, первый пайплайн собирает/пушит образы в Harbor и позволяет вручную запустить deploy_minikube.
