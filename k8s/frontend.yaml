@@ -13,6 +13,8 @@ spec:
       labels:
         app: frontend
     spec:
+      imagePullSecrets:
+        - name: harbor-secret
       containers:
         - name: frontend
           image: 192.168.91.202:8081/minimarket/frontend:latest
