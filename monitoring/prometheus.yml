@@ -14,4 +14,4 @@ scrape_configs:
   - job_name: "minimarket_app"
     metrics_path: /metrics
     static_configs:
-      - targets: ["192.168.91.202:30080"]
+      - targets: ["192.168.49.2:30081"]
