@@ -84,6 +84,39 @@ load_test_k6:
     entrypoint: [""]
   needs:
     - job: deploy_minikube
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+  variables:
+    RPS: "200"
+    DURATION: "30s"
+  before_script:
+    # ждём, пока API начнёт отвечать 200, иначе тест снова получит connection refused
+    - apk add --no-cache curl
+    - |
+      URL="http://${MINIKUBE_IP}:30080/api/ads"
+      echo "Ждём доступности ${URL} ..."
+      ok=0
+      for i in $(seq 1 30); do
+        if curl -fsS --max-time 3 "$URL" >/dev/null 2>&1; then
+          echo "API доступен (попытка $i)"; ok=1; break
+        fi
+        sleep 2
+      done
+      if [ "$ok" != "1" ]; then
+        echo "API недоступен по ${URL}"; exit 1
+      fi
   script:
-    - k6 run loadtest/smoke-frontend.js
-  #when: manual
+    - mkdir -p loadtest/results
+    - |
+      k6 run \
+        -e BASE_URL="http://${MINIKUBE_IP}:30080" \
+        -e RPS="${RPS}" \
+        -e DURATION="${DURATION}" \
+        --summary-export=loadtest/results/summary.json \
+        --out json=loadtest/results/raw.json \
+        loadtest/smoke-frontend.js
+  artifacts:
+    when: always
+    paths:
+      - loadtest/results/
+    expire_in: 1 week
