@@ -200,8 +200,9 @@ kubectl get pods -A
 
 #### 4.3 Скачивание и распаковка Harbor
 
-Актуальный релиз берём со страницы релизов `goharbor/harbor` на GitHub
-(на момент написания — v2.16.0):
+Актуальный релиз берём со страницы релизов `goharbor/harbor` на GitHub.
+В этом руководстве используется **v2.15.5** — проверенная версия; при
+использовании более новой сверьте раздел «Известные проблемы» ниже.
 
 ```bash
 mkdir -p ~/opt ~/data/harbor
@@ -209,7 +210,7 @@ cd ~/opt
 wget https://github.com/goharbor/harbor/releases/download/v2.15.5/harbor-offline-installer-v2.15.5.tgz
 tar xzf harbor-offline-installer-v2.15.5.tgz
 cd harbor
-```
+
 
 #### 4.4 Конфигурация harbor.yml
 
@@ -611,6 +612,35 @@ docker ps --format '{{.Names}}\t{{.Status}}' | sort
    git commit -m "chore: add initial CI pipeline and k8s manifests"
    git push -u origin main
    ```
+
+**NodePort бэкенда.** Сервис `backend` опубликован как NodePort с
+фиксированным портом **30081** — это сделано для Prometheus, который
+запущен вне кластера (см. раздел «Мониторинг»). Порт зафиксирован в
+манифесте, чтобы конфигурация Prometheus не ломалась при пересоздании
+сервиса. Внешний IP ноды minikube — `192.168.49.2` (внутренний адрес
+контейнера minikube), таргет приложения: `http://192.168.49.2:30081/metrics`.
+
+## Мониторинг: Prometheus, Grafana, node-exporter
+
+Сервисы мониторинга поднимаются вместе с окружением командой
+`docker compose up -d` (шаг 6.2): контейнеры `minimarket-prometheus`
+(порт 9090), `minimarket-grafana` (порт 3001) и
+`minimarket-node-exporter` (9100 внутри `infra_net`).
+
+Конфигурация Prometheus берётся из репозитория:
+`monitoring/prometheus.yml` смонтирован в контейнер как
+`/etc/prometheus/prometheus.yml`.
+
+### 8.5. Связка Prometheus с кластером Minikube
+
+Prometheus работает в docker-сети compose (`infra_net`), а кластер
+Minikube — в отдельной docker-сети `minikube`. По умолчанию эти сети
+изолированы, поэтому таргет приложения нужно «подружить» с кластером:
+
+  ```bash
+  docker network connect minikube minimarket-prometheus
+  ```
+
 
 **Критерий готовности:** в `app-repo` есть `.gitlab-ci.yml`, `k8s/` и локальный `.env` (не закоммичен), в GitLab заданы все 6 переменных, проект `minimarket` в Harbor создан, первый пайплайн собирает/пушит образы в Harbor и позволяет вручную запустить `deploy_minikube`.
 
