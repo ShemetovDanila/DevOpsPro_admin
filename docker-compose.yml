@@ -78,6 +78,49 @@ services:
     networks:
       - infra_net
 
+  node-exporter:
+    image: prom/node-exporter:latest
+    container_name: minimarket-node-exporter
+    restart: unless-stopped
+    command:
+      - '--path.rootfs=/host'
+    pid: host
+    volumes:
+      - '/:/host:ro,rslave'
+    networks:
+      - infra_net
+
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: minimarket-prometheus
+    restart: unless-stopped
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - infra_net
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: minimarket-grafana
+    restart: unless-stopped
+    ports:
+      - "3001:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:-admin12345}
+    volumes:
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      - prometheus
+    networks:
+      - infra_net
+
+
 volumes:
   gitlab_config:
   gitlab_logs:
@@ -86,6 +129,9 @@ volumes:
   docmost_db_data:
   docmost_redis_data:
   gitlab_runner_config:
+  prometheus_data:
+  grafana_data:
+
 
 networks:
   infra_net:
