@@ -8,8 +8,8 @@
 ```text
 infra-repo/
 ├── README.md            # Инструкция по развёртыванию окружения
-└── docker-compose.yml   # Описание сервисов (на текущем шаге — только GitLab)
-└── .gitlab-ci.yml
+├── docker-compose.yml   # Описание сервисов (GitLab, Runner, Docmost и др.)
+├── .gitlab-ci.yml
 └── k8s/
 ```
 
@@ -110,7 +110,9 @@ minikube start \
   --driver=docker \
   --kubernetes-version=v1.35.0 \
   --cni=flannel \
-  --insecure-registry="192.168.91.202:8081"
+  --insecure-registry="192.168.91.202:8081" \
+  --listen-address=0.0.0.0 \
+  --ports=30080:30080
 ```
 
 > Flannel выбран вместо дефолтного kindnet: в манифестах Minikube образ kindnetd
@@ -459,7 +461,7 @@ docker ps --format '{{.Names}}\t{{.Status}}' | sort
      --executor docker \
      --docker-image docker:27-cli \
      --docker-network-mode minimarket_infra_infra_net \
-     --docker-volumes /var/run/docker.sock:/var/run/docker.soc
+     --docker-volumes /var/run/docker.sock:/var/run/docker.sock
    ```
 
    *(Если в GitLab запрашиваются теги или имя — укажите понятные значения, например `infra` / `docker`.)*
@@ -540,7 +542,7 @@ docker ps --format '{{.Names}}\t{{.Status}}' | sort
 4. **Подключить Minikube к сети раннера (чтобы deploy_minikube видел API кластера):**
    ```bash
    docker network connect minimarket_infra_infra_net minikube
-   docker inspect minikube --format '{{range $k,$v := .NetworkSettings.Networks}}{{$k}}: {{ IPAddress}}{{"\n"}}{{end}}'
+   docker inspect minikube --format '{{range $k,$v := .NetworkSettings.Networks}}{{$k}}: {{.IPAddress}}{{"\n"}}{{end}}'
    ```
 
 5. **Заполнить GitLab CI/CD Variables:**
@@ -596,7 +598,7 @@ docker ps --format '{{.Names}}\t{{.Status}}' | sort
    > момент выката, поэтому значения не коммитятся и в логах джоб показываются
    > как `[MASKED]`.
 
-5. **Зафиксировать изменения в `app-repo`:**
+6. **Зафиксировать изменения в `app-repo`:**
 
    ```bash
    cd ~/work/app-repo
@@ -606,4 +608,4 @@ docker ps --format '{{.Names}}\t{{.Status}}' | sort
    git push -u origin main
    ```
 
-Критерий готовности: в `app-repo` есть `.gitlab-ci.yml`, `k8s/` и локальный `.env` (не закоммичен), в GitLab первый пайплайн собирает/пушит образы в Harbor и позволяет вручную запустить deploy_minikube.
+**Критерий готовности:** в `app-repo` есть `.gitlab-ci.yml`, `k8s/` и локальный `.env` (не закоммичен), в GitLab заданы все 6 переменных, проект `minimarket` в Harbor создан, первый пайплайн собирает/пушит образы в Harbor и позволяет вручную запустить `deploy_minikube`.
