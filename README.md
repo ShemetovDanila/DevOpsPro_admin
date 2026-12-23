@@ -9,8 +9,10 @@
 infra-repo/
 ├── README.md            # Инструкция по развёртыванию окружения
 ├── docker-compose.yml   # Описание сервисов (GitLab, Runner, Docmost и др.)
-├── .gitlab-ci.yml
-└── k8s/
+├── .gitlab-ci.yml       # Пайплайн: lint, validate (compose/k8s), loadtest, deploy
+├── loadtest/            # Нагрузочное тестирование
+├── monitoring/          # Наблюдаемость и алертинг
+└── k8s/                 # Манифесты/чарты для миграции на Kubernetes
 ```
 
 ---
