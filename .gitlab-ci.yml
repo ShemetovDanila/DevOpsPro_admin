@@ -75,8 +75,8 @@ deploy_minikube:
     - kubectl -n "${K8S_NAMESPACE}" rollout status deployment/backend --timeout=120s
     - kubectl -n "${K8S_NAMESPACE}" rollout status deployment/frontend --timeout=120s
 
-  when: manual
-  
+  #when: manual
+
 load_test_k6:
   stage: loadtest
   image:
@@ -84,7 +84,6 @@ load_test_k6:
     entrypoint: [""]
   needs:
     - job: deploy_minikube
-      optional: true
   script:
     - k6 run loadtest/smoke-frontend.js
-  when: manual
+  #when: manual
