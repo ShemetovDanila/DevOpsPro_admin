@@ -613,3 +613,18 @@ docker ps --format '{{.Names}}\t{{.Status}}' | sort
    ```
 
 **Критерий готовности:** в `app-repo` есть `.gitlab-ci.yml`, `k8s/` и локальный `.env` (не закоммичен), в GitLab заданы все 6 переменных, проект `minimarket` в Harbor создан, первый пайплайн собирает/пушит образы в Harbor и позволяет вручную запустить `deploy_minikube`.
+
+### 9. Динамическое нагрузочное тестирование (ручной запуск)
+Скрипт `loadtest/smoke-frontend.js` уже лежит в репозитории. Запускается вручную **после** ручной стадии `deploy_minikube`, чтобы проверить эндпойнты приложения и зафиксировать реакцию узла в Grafana (`http://192.168.91.202:3001`).
+
+1. **Поднять временный проброс порта (если `30080` не опубликован на хосте контейнером Minikube):**
+   ```bash
+   kubectl -n minimarket port-forward --address 0.0.0.0 svc/frontend 18080:80
+   ```
+
+2. **Ручной запуск из репозитория на ВМ:**
+   ```bash
+   docker run --rm --network host \
+    -v "$(pwd)/loadtest:/scripts" \
+    grafana/k6 run /scripts/smoke-frontend.js
+   ```
